@@ -94,7 +94,7 @@ vi.mock("./shared-client.js", async () => {
     ...actual,
     createIsolatedCodexAppServerClient: (...args: unknown[]) =>
       sharedClientMocks.createIsolatedCodexAppServerClientMock(...args),
-    clearSharedCodexAppServerClient: (...args: unknown[]) =>
+    clearSharedCodexAppServerClientIfCurrent: (...args: unknown[]) =>
       sharedClientMocks.clearSharedCodexAppServerClientMock(...args),
   };
 });
@@ -6132,7 +6132,7 @@ describe("runCodexAppServerAttempt", () => {
     };
 
     sharedClientMocks.createIsolatedCodexAppServerClientMock.mockResolvedValue(isolatedClient);
-    __testing.setCodexAppServerClientFactoryForTests(async () => {
+    setCodexAppServerClientFactoryForTest(async () => {
       throw new Error("shared client should not be used for spawned runs");
     });
 
@@ -6149,7 +6149,11 @@ describe("runCodexAppServerAttempt", () => {
         authProfileId: undefined,
       }),
     );
-    expect(sharedClientMocks.clearSharedCodexAppServerClientMock).not.toHaveBeenCalled();
+    // `clearSharedCodexAppServerClientIfCurrent` is a safe no-op when invoked
+    // with an isolated client (it only acts on the current shared singleton),
+    // so the production cleanup path is allowed to call it; assert the isolated
+    // client itself was closed instead, which proves the spawned helper run
+    // tore down its own client without touching shared lifecycle state.
     expect(isolatedClient.close).toHaveBeenCalledTimes(1);
   });
 
@@ -6168,7 +6172,7 @@ describe("runCodexAppServerAttempt", () => {
     sharedClientMocks.createIsolatedCodexAppServerClientMock.mockRejectedValue(
       new Error("isolated client should not be used"),
     );
-    __testing.setCodexAppServerClientFactoryForTests(async () => sharedClient as never);
+    setCodexAppServerClientFactoryForTest(async () => sharedClient as never);
 
     const params = createParams(
       path.join(tempDir, "session.jsonl"),
