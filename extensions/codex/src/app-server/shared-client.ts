@@ -20,6 +20,7 @@ type SharedCodexAppServerClientState = {
 type SharedCodexAppServerClientEntry = {
   client?: CodexAppServerClient;
   promise?: Promise<CodexAppServerClient>;
+  poolKey: string;
 };
 
 const SHARED_CODEX_APP_SERVER_CLIENT_STATE = Symbol.for("openclaw.codexAppServerClientState");
@@ -44,10 +45,28 @@ function deleteSharedEntryIfCurrent(
   return true;
 }
 
+function closeStaleSharedEntriesForPool(
+  state: SharedCodexAppServerClientState,
+  poolKey: string,
+  currentKey: string,
+): void {
+  for (const [key, entry] of state.entries) {
+    if (key === currentKey || entry.poolKey !== poolKey) {
+      continue;
+    }
+    state.entries.delete(key);
+    entry.client?.close();
+  }
+}
+
 function isCodexAppServerClient(
   client: CodexAppServerClient | undefined,
 ): client is CodexAppServerClient {
   return client !== undefined;
+}
+
+function sharedCodexAppServerPoolKey(params: { agentDir: string }): string {
+  return JSON.stringify({ agentDir: params.agentDir });
 }
 
 export async function getSharedCodexAppServerClient(options?: {
@@ -82,9 +101,11 @@ export async function getSharedCodexAppServerClient(options?: {
     authProfileId,
     agentDir: usesNativeAuth ? undefined : agentDir,
   });
+  const poolKey = sharedCodexAppServerPoolKey({ agentDir });
+  closeStaleSharedEntriesForPool(state, poolKey, key);
   let entry = state.entries.get(key);
   if (!entry) {
-    entry = {};
+    entry = { poolKey };
     state.entries.set(key, entry);
   }
   const sharedPromise =
