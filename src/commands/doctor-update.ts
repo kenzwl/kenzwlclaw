@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { formatCliCommand } from "../cli/command-format.js";
 import { isTruthyEnvValue } from "../infra/env.js";
 import { runGatewayUpdate } from "../infra/update-runner.js";
@@ -22,7 +23,12 @@ async function detectOpenClawGitCheckout(root: string): Promise<"git" | "not-git
     }
     return "unknown";
   }
-  return res.stdout.trim() === root ? "git" : "not-git";
+  const gitTop = res.stdout.trim();
+  try {
+    return fs.realpathSync(gitTop) === fs.realpathSync(root) ? "git" : "not-git";
+  } catch {
+    return gitTop === root ? "git" : "not-git";
+  }
 }
 
 export async function maybeOfferUpdateBeforeDoctor(params: {
