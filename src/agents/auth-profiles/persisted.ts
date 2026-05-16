@@ -314,18 +314,20 @@ function readMacOAuthProfileSecretKey(): string | undefined {
     return undefined;
   }
   try {
-    return childProcess.execFileSync(
-      "security",
-      [
-        "find-generic-password",
-        "-s",
-        OAUTH_PROFILE_SECRET_KEYCHAIN_SERVICE,
-        "-a",
-        OAUTH_PROFILE_SECRET_KEYCHAIN_ACCOUNT,
-        "-w",
-      ],
-      { encoding: "utf8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] },
-    ).trim();
+    return childProcess
+      .execFileSync(
+        "security",
+        [
+          "find-generic-password",
+          "-s",
+          OAUTH_PROFILE_SECRET_KEYCHAIN_SERVICE,
+          "-a",
+          OAUTH_PROFILE_SECRET_KEYCHAIN_ACCOUNT,
+          "-w",
+        ],
+        { encoding: "utf8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] },
+      )
+      .trim();
   } catch {
     return undefined;
   }
@@ -448,9 +450,7 @@ function shouldReadMacKeychainForOAuthProfileSecrets(params?: {
 }): boolean {
   const env = params?.env ?? process.env;
   const platform = params?.platform ?? process.platform;
-  return (
-    platform === "darwin" && env.VITEST !== "true" && env.VITEST_WORKER_ID === undefined
-  );
+  return platform === "darwin" && env.VITEST !== "true" && env.VITEST_WORKER_ID === undefined;
 }
 
 function resolveOAuthProfileSecretKeySeedWithDeps(
