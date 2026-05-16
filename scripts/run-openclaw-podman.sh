@@ -529,9 +529,10 @@ else
   [[ -n "$SELINUX_MOUNT_OPTS" ]] && SELINUX_MOUNT_OPTS=",$SELINUX_MOUNT_OPTS"
 fi
 
-CLAUDE_HOST_DIR="${OPENCLAW_HOST_CLAUDE_DIR:-$HOME/.claude}"
+CLAUDE_HOST_DIR="${OPENCLAW_HOST_CLAUDE_DIR:-$EFFECTIVE_HOME/.claude}"
 CLAUDE_MOUNT_ARGS=()
 if [[ -f "$CLAUDE_HOST_DIR/.credentials.json" ]]; then
+  validate_mount_source_path "claude credentials directory" "$CLAUDE_HOST_DIR"
   CLAUDE_SELINUX_OPT=""
   if [[ -n "$SELINUX_MOUNT_OPTS" ]]; then
     CLAUDE_SELINUX_OPT=",z"
