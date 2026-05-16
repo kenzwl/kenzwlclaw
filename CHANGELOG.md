@@ -4,6 +4,10 @@ Docs: https://docs.openclaw.ai
 
 ## 2026.5.17
 
+### Fixes
+
+- CLI/TUI: handle deleted working directory (uv_cwd ENOENT) during startup — dotenv probing, PATH bootstrap, TUI workspace inference, autocomplete setup, and local auth spawn no longer crash when cwd is removed; falls back to `os.tmpdir()` as a last resort. (#73676) Thanks @sumaiazaman.
+
 ### Changes
 
 - Providers/xAI: add xAI Grok OAuth login for SuperGrok subscribers, letting `xai/*` models and xAI media/tool providers authenticate without `XAI_API_KEY`.
