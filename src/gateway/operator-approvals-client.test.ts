@@ -12,6 +12,7 @@ const clientState = vi.hoisted(() => ({
 const bootstrapState = vi.hoisted(() => ({
   url: "ws://127.0.0.1:18789",
   auth: { token: "secret" as string | undefined, password: undefined as string | undefined },
+  tlsFingerprint: undefined as string | undefined,
 }));
 
 class MockGatewayClient {
@@ -57,6 +58,7 @@ vi.mock("./client-bootstrap.js", () => ({
   resolveGatewayClientBootstrap: vi.fn(async () => ({
     url: bootstrapState.url,
     auth: bootstrapState.auth,
+    ...(bootstrapState.tlsFingerprint ? { tlsFingerprint: bootstrapState.tlsFingerprint } : {}),
   })),
 }));
 
@@ -76,6 +78,7 @@ describe("withOperatorApprovalsGatewayClient", () => {
     clientState.stopAndWaitSpy.mockReset().mockResolvedValue(undefined);
     bootstrapState.url = "ws://127.0.0.1:18789";
     bootstrapState.auth = { token: "secret", password: undefined };
+    bootstrapState.tlsFingerprint = undefined;
   });
 
   it("waits for hello before running the callback and stops cleanly", async () => {
@@ -115,6 +118,21 @@ describe("withOperatorApprovalsGatewayClient", () => {
 
     expect(clientState.options).not.toHaveProperty("deviceIdentity", null);
     expect(clientState.options?.deviceIdentity).toBeUndefined();
+  });
+
+  it("passes the resolved TLS fingerprint to the Gateway client", async () => {
+    bootstrapState.url = "wss://127.0.0.1:18789";
+    bootstrapState.tlsFingerprint = "sha256:local";
+
+    await withOperatorApprovalsGatewayClient(
+      {
+        config: {} as never,
+        clientDisplayName: "Matrix approval (@owner:example.org)",
+      },
+      async () => undefined,
+    );
+
+    expect(clientState.options?.tlsFingerprint).toBe("sha256:local");
   });
 
   it("omits approval runtime token for explicit gateway URL overrides", async () => {
