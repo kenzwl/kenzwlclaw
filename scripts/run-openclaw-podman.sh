@@ -529,6 +529,17 @@ else
   [[ -n "$SELINUX_MOUNT_OPTS" ]] && SELINUX_MOUNT_OPTS=",$SELINUX_MOUNT_OPTS"
 fi
 
+CLAUDE_HOST_DIR="${OPENCLAW_HOST_CLAUDE_DIR:-$EFFECTIVE_HOME/.claude}"
+CLAUDE_MOUNT_ARGS=()
+if [[ -f "$CLAUDE_HOST_DIR/.credentials.json" ]]; then
+  validate_mount_source_path "claude credentials directory" "$CLAUDE_HOST_DIR"
+  CLAUDE_SELINUX_OPT=""
+  if [[ -n "$SELINUX_MOUNT_OPTS" ]]; then
+    CLAUDE_SELINUX_OPT=",z"
+  fi
+  CLAUDE_MOUNT_ARGS=(-v "$CLAUDE_HOST_DIR:/home/node/.claude:ro${CLAUDE_SELINUX_OPT}")
+fi
+
 if [[ "$RUN_SETUP" == true ]]; then
   TOKEN_ENV_FILE="$(create_token_env_file "$ENV_FILE" "$OPENCLAW_GATEWAY_TOKEN")"
   podman run --pull="$PODMAN_PULL" --rm -it \
@@ -540,6 +551,7 @@ if [[ "$RUN_SETUP" == true ]]; then
     --env-file "$TOKEN_ENV_FILE" \
     -v "$CONFIG_DIR:/home/node/.openclaw:rw${SELINUX_MOUNT_OPTS}" \
     -v "$WORKSPACE_DIR:/home/node/.openclaw/workspace:rw${SELINUX_MOUNT_OPTS}" \
+    "${CLAUDE_MOUNT_ARGS[@]}" \
     "$OPENCLAW_IMAGE" \
     node dist/index.js onboard "$@"
   exit 0
