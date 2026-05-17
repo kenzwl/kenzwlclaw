@@ -100,7 +100,6 @@ struct ConfigSchemaForm: View {
         }
     }
 
-    @ViewBuilder
     private func renderStringField(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
@@ -136,7 +135,6 @@ struct ConfigSchemaForm: View {
         }
     }
 
-    @ViewBuilder
     private func renderNumberField(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
@@ -162,7 +160,6 @@ struct ConfigSchemaForm: View {
         }
     }
 
-    @ViewBuilder
     private func renderArray(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
