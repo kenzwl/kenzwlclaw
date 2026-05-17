@@ -37,12 +37,11 @@ human operator intentionally wants doctor to edit config or state.
 
 ```bash
 openclaw doctor
+openclaw doctor --repair
 openclaw doctor --lint
 openclaw doctor --lint --json
-openclaw doctor --lint --severity-min warning
 openclaw doctor --deep
-openclaw doctor --fix
-openclaw doctor --fix --non-interactive
+openclaw doctor --repair --non-interactive
 openclaw doctor --generate-gateway-token
 ```
 
@@ -77,8 +76,6 @@ The targeted Discord capabilities probe reports the bot's effective channel perm
 It uses the structured health-check path, does not prompt, and does not repair
 or rewrite config/state. Use it in CI, preflight scripts, and review workflows
 when you want machine-readable findings instead of guided repair prompts.
-Lint-output options such as `--json`, `--severity-min`, `--only`, and `--skip`
-are only accepted with `--lint`.
 
 ```bash
 openclaw doctor --lint
@@ -95,7 +92,7 @@ doctor --lint: ran 5 check(s), 1 finding(s)
     fix: Run `openclaw configure` and set Gateway mode (local/remote), or `openclaw config set gateway.mode local`.
 ```
 
-JSON output is the scripting surface for lint runs:
+JSON output is stable enough for scripts:
 
 ```json
 {
@@ -136,13 +133,6 @@ repair?(ctx, findings) -> HealthRepairResult
 `detect()` powers `doctor --lint`. `repair()` is optional and is only considered
 by `doctor --fix` / `doctor --repair`. Checks that have not migrated to this
 shape continue to use the legacy doctor contribution flow.
-
-The split is intentional: `detect()` owns diagnosis, while `repair()` owns
-reporting what it changed or would change. Repair contexts can carry
-`dryRun`/`diff` requests, and repair results can return structured `diffs` for
-config/file edits plus `effects` for service, process, package, state, or other
-side effects. That lets converted checks grow toward `doctor --fix --dry-run`
-and diff reporting without moving mutation planning into `detect()`.
 
 `repair()` reports whether it attempted the requested repair with `status:
 "repaired" | "skipped" | "failed"`. Omitted status means `repaired`, so simple
