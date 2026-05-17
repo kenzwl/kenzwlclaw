@@ -226,7 +226,6 @@ struct ConfigSchemaForm: View {
         "webhookUrl",
     ]
 
-    @ViewBuilder
     private func renderStringField(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
@@ -262,7 +261,6 @@ struct ConfigSchemaForm: View {
         }
     }
 
-    @ViewBuilder
     private func renderNumberField(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
@@ -288,7 +286,6 @@ struct ConfigSchemaForm: View {
         }
     }
 
-    @ViewBuilder
     private func renderArray(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
@@ -338,51 +335,53 @@ struct ConfigSchemaForm: View {
     private func renderAdditionalProperties(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
-        value: Any?) -> some View
-    {
-        if let additionalSchema = schema.additionalProperties {
-            let dict = value as? [String: Any] ?? [:]
-            let reserved = Set(schema.properties.keys)
-            let extras = dict.keys.filter { !reserved.contains($0) }.sorted()
+        value: Any?
+    ) -> some View {
+        Group {
+            if let additionalSchema = schema.additionalProperties {
+                let dict = value as? [String: Any] ?? [:]
+                let reserved = Set(schema.properties.keys)
+                let extras = dict.keys.filter { !reserved.contains($0) }.sorted()
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Extra entries")
-                    .font(.callout.weight(.semibold))
-                if extras.isEmpty {
-                    Text("No extra entries yet.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(extras, id: \.self) { key in
-                        let itemPath: ConfigPath = path + [.key(key)]
-                        HStack(alignment: .top, spacing: 8) {
-                            TextField("Key", text: self.mapKeyBinding(path: path, key: key))
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 160)
-                            self.renderNode(additionalSchema, path: itemPath)
-                            Button("Remove") {
-                                var next = dict
-                                next.removeValue(forKey: key)
-                                self.store.updateConfigValue(path: path, value: next)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Extra entries")
+                        .font(.callout.weight(.semibold))
+                    if extras.isEmpty {
+                        Text("No extra entries yet.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(extras, id: \.self) { key in
+                            let itemPath: ConfigPath = path + [.key(key)]
+                            HStack(alignment: .top, spacing: 8) {
+                                TextField("Key", text: self.mapKeyBinding(path: path, key: key))
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 160)
+                                self.renderNode(additionalSchema, path: itemPath)
+                                Button("Remove") {
+                                    var next = dict
+                                    next.removeValue(forKey: key)
+                                    self.store.updateConfigValue(path: path, value: next)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
                         }
                     }
-                }
-                Button("Add") {
-                    var next = dict
-                    var index = 1
-                    var key = "new-\(index)"
-                    while next[key] != nil {
-                        index += 1
-                        key = "new-\(index)"
+                    Button("Add") {
+                        var next = dict
+                        var index = 1
+                        var key = "new-\(index)"
+                        while next[key] != nil {
+                            index += 1
+                            key = "new-\(index)"
+                        }
+                        next[key] = additionalSchema.defaultValue
+                        self.store.updateConfigValue(path: path, value: next)
                     }
-                    next[key] = additionalSchema.defaultValue
-                    self.store.updateConfigValue(path: path, value: next)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
         }
     }
