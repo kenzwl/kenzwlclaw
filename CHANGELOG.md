@@ -24,6 +24,7 @@ Docs: https://docs.openclaw.ai
 - QA-Lab: add runtime tool fixture scenarios and coverage reporting for Codex-native workspace tools, OpenClaw dynamic tools, and optional plugin-backed tools. Fixes #80173. Thanks @100yenadmin.
 - QA-Lab: expose runtime tool fixture coverage through `openclaw qa coverage --tools`, with optional suite-summary evaluation for parity gate artifacts. Thanks @100yenadmin.
 - QA-Lab: add the personal-agent approval-denial scenario so the benchmark pack verifies denied local reads stop cleanly without tool progress or fixture leaks. (#83150) Thanks @iFiras-Max1.
+- Plugins/secrets: add manifest-declared SecretRef exec provider integration presets and a focused plugin SDK type surface so external secret-store plugins can publish installable providers. (#82326) Thanks @sallyom.
 
 ### Fixes
 
