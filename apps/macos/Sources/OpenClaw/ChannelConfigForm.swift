@@ -209,7 +209,6 @@ struct ConfigSchemaForm: View {
         }
     }
 
-    @ViewBuilder
     private func renderAdditionalProperties(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
