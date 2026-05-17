@@ -162,4 +162,29 @@ describe("mattermost monitor auth", () => {
       roomLabel: "#town-square",
     });
   });
+
+  it("denies channel records with missing type before policy evaluation", async () => {
+    const { authorizeMattermostCommandInvocation } = await import("./monitor-auth.js");
+
+    await expect(
+      authorizeMattermostCommandInvocation({
+        account: {
+          config: { groupPolicy: "open" },
+        } as never,
+        cfg: {} as never,
+        senderId: "alice",
+        senderName: "Alice",
+        channelId: "chan-1",
+        channelInfo: { id: "chan-1", type: "", name: "general" } as never,
+        allowTextCommands: true,
+        hasControlCommand: false,
+      }),
+    ).resolves.toMatchObject({
+      ok: false,
+      denyReason: "unknown-channel",
+      commandAuthorized: false,
+    });
+    expect(isDangerousNameMatchingEnabled).not.toHaveBeenCalled();
+    expect(resolveAllowlistMatchSimple).not.toHaveBeenCalled();
+  });
 });
