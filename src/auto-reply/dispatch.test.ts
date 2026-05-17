@@ -481,7 +481,7 @@ describe("withReplyDispatcher", () => {
     hoisted.dispatchReplyFromConfigMock.mockResolvedValueOnce({ text: "ok" });
 
     await dispatchInboundMessageWithDispatcher({
-      ctx: buildTestCtx({ Surface: "telegram" }),
+      ctx: buildTestCtx({ Surface: "telegram", SessionKey: "agent:test:telegram:session" }),
       cfg: {} as OpenClawConfig,
       dispatcherOptions: {
         deliver: async () => undefined,
@@ -505,7 +505,7 @@ describe("withReplyDispatcher", () => {
         payload: { text: "original [custom]" },
         kind: "final",
         channel: "telegram",
-        sessionKey: expect.any(String),
+        sessionKey: "agent:test:telegram:session",
         runId: undefined,
       },
       expect.anything(),
