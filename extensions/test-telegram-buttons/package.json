@@ -1,9 +1,0 @@
-{
-  "name": "test-telegram-buttons",
-  "version": "0.0.1",
-  "type": "module",
-  "main": "index.ts",
-  "peerDependencies": {
-    "openclaw": "*"
-  }
-}
