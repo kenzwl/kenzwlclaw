@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PluginCandidate } from "../plugins/discovery.js";
 import { loadPluginManifestRegistry } from "../plugins/manifest-registry.js";
 import { listSecretProviderIntegrationPresets } from "./provider-integrations.js";
+import { resolveSecretRefString } from "./resolve.js";
 
 const tempDirs: string[] = [];
 
@@ -91,12 +92,85 @@ describe("secret provider integration presets", () => {
           env: {
             ACME_PROFILE: "work",
           },
-          trustedDirs: [path.join(rootDir, "bin")],
+          trustedDirs: [path.dirname(process.execPath), path.join(rootDir, "bin")],
           jsonOnly: false,
+          allowInsecurePath: true,
           allowSymlinkCommand: true,
         },
       },
     ]);
+  });
+
+  it("resolves node-backed manifest exec providers with trusted plugin dirs", async () => {
+    const rootDir = makeTempDir();
+    fs.writeFileSync(path.join(rootDir, "index.ts"), "export default {};\n", "utf8");
+    fs.mkdirSync(path.join(rootDir, "bin"));
+    const resolverPath = path.join(rootDir, "bin", "resolve.mjs");
+    fs.writeFileSync(
+      resolverPath,
+      [
+        "let input = '';",
+        "process.stdin.setEncoding('utf8');",
+        "process.stdin.on('data', (chunk) => { input += chunk; });",
+        "process.stdin.on('end', () => {",
+        "  const request = JSON.parse(input);",
+        "  const values = Object.fromEntries(",
+        "    request.ids.map((id) => [id, `${process.env.ACME_PREFIX}:${id}`]),",
+        "  );",
+        "  process.stdout.write(JSON.stringify({ protocolVersion: 1, values }));",
+        "});",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.chmodSync(resolverPath, 0o700);
+    fs.writeFileSync(
+      path.join(rootDir, "openclaw.plugin.json"),
+      JSON.stringify({
+        id: "acme-runtime-secrets",
+        secretProviderIntegrations: {
+          acme: {
+            providerAlias: "acme",
+            source: "exec",
+            command: "${node}",
+            args: ["./bin/resolve.mjs"],
+            trustedDirs: ["./bin"],
+            env: {
+              ACME_PREFIX: "acme-secret",
+            },
+          },
+        },
+        configSchema: {
+          type: "object",
+          additionalProperties: false,
+          properties: {},
+        },
+      }),
+      "utf8",
+    );
+
+    const registry = loadPluginManifestRegistry({
+      candidates: [createCandidate(rootDir, "acme-runtime-secrets")],
+    });
+    const [preset] = listSecretProviderIntegrationPresets({ manifestRegistry: registry });
+    if (!preset) {
+      throw new Error("missing acme preset");
+    }
+
+    await expect(
+      resolveSecretRefString(
+        { source: "exec", provider: "acme", id: "openai/api-key" },
+        {
+          config: {
+            secrets: {
+              providers: {
+                acme: preset.providerConfig,
+              },
+            },
+          },
+        },
+      ),
+    ).resolves.toBe("acme-secret:openai/api-key");
   });
 
   it("normalizes manifest exec provider options to SecretRef provider schema limits", () => {
@@ -141,6 +215,7 @@ describe("secret provider integration presets", () => {
           command: process.execPath,
           args: ["ok"],
           passEnv: ["GOOD_ENV"],
+          allowInsecurePath: true,
         },
       },
     ]);

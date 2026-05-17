@@ -16,6 +16,7 @@ export type SecretProviderIntegrationPreset = {
 
 const WINDOWS_ABS_PATH_PATTERN = /^[A-Za-z]:[\\/]/;
 const WINDOWS_UNC_PATH_PATTERN = /^\\\\[^\\]+\\[^\\]+/;
+const NODE_COMMAND_TOKEN = "${node}";
 
 function isPortableAbsolutePath(value: string): boolean {
   return (
@@ -26,10 +27,10 @@ function isPortableAbsolutePath(value: string): boolean {
 }
 
 function resolveCommand(command: string, pluginRoot: string): string {
-  if (command === "${node}") {
+  if (command === NODE_COMMAND_TOKEN) {
     return process.execPath;
   }
-  return path.isAbsolute(command) ? command : path.resolve(pluginRoot, command);
+  return isPortableAbsolutePath(command) ? command : path.resolve(pluginRoot, command);
 }
 
 function resolveArg(arg: string, pluginRoot: string): string {
@@ -40,10 +41,25 @@ function resolveTrustedDir(trustedDir: string, pluginRoot: string): string {
   return isPortableAbsolutePath(trustedDir) ? trustedDir : path.resolve(pluginRoot, trustedDir);
 }
 
+function resolveTrustedDirs(
+  integration: PluginManifestSecretProviderIntegration,
+  pluginRoot: string,
+): string[] | undefined {
+  if (!integration.trustedDirs) {
+    return undefined;
+  }
+  const trustedDirs = integration.trustedDirs.map((entry) => resolveTrustedDir(entry, pluginRoot));
+  if (integration.command === NODE_COMMAND_TOKEN) {
+    trustedDirs.unshift(path.dirname(process.execPath));
+  }
+  return [...new Set(trustedDirs)];
+}
+
 function materializeExecProviderConfig(
   integration: PluginManifestSecretProviderIntegration,
   pluginRoot: string,
 ): SecretProviderConfig {
+  const trustedDirs = resolveTrustedDirs(integration, pluginRoot);
   return {
     source: "exec",
     command: resolveCommand(integration.command, pluginRoot),
@@ -60,12 +76,10 @@ function materializeExecProviderConfig(
     ...(integration.jsonOnly === false ? { jsonOnly: false } : {}),
     ...(integration.env ? { env: integration.env } : {}),
     ...(integration.passEnv ? { passEnv: integration.passEnv } : {}),
-    ...(integration.trustedDirs
-      ? {
-          trustedDirs: integration.trustedDirs.map((entry) => resolveTrustedDir(entry, pluginRoot)),
-        }
+    ...(trustedDirs ? { trustedDirs } : {}),
+    ...(integration.command === NODE_COMMAND_TOKEN || integration.allowInsecurePath
+      ? { allowInsecurePath: true }
       : {}),
-    ...(integration.allowInsecurePath ? { allowInsecurePath: true } : {}),
     ...(integration.allowSymlinkCommand ? { allowSymlinkCommand: true } : {}),
   };
 }
