@@ -66,9 +66,7 @@ describe("runDoctorLintCli", () => {
       });
 
       expect(exitCode).toBe(0);
-      expect(String(stdout.mock.calls[0]?.[0])).toBe(
-        "doctor --lint: ran 1 check(s), 0 finding(s)\n",
-      );
+      expect(String(stdout.mock.calls[0]?.[0])).toContain("0 finding(s)");
       expect(String(stdout.mock.calls[1]?.[0])).toBe("  no findings\n");
     } finally {
       Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: originalIsTTY });

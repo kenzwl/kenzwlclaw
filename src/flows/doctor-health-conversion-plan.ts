@@ -106,6 +106,12 @@ export const doctorHealthConversionRules = [
     rule: "Detect transcript integrity issues; repair applies scoped transcript cleanup.",
   },
   {
+    contributionId: "doctor:session-snapshots",
+    conversion: "detect-only",
+    target: ["core/doctor/session-snapshots"],
+    rule: "Detect stale cached session snapshot metadata as read-only findings; keep cleanup follow-ups scoped to a later repair conversion.",
+  },
+  {
     contributionId: "doctor:config-audit-scrub",
     conversion: "repair-backed-detect",
     target: ["core/doctor/config-audit-scrub"],

@@ -27,6 +27,7 @@ export const TRANSITIONAL_DOCTOR_HEALTH_PLACEHOLDER_IDS = [
   "core/doctor/codex-session-routes",
   "core/doctor/session-locks",
   "core/doctor/session-transcripts",
+  "core/doctor/session-snapshots",
   "core/doctor/config-audit-scrub",
   "core/doctor/legacy-cron-store",
   "core/doctor/sandbox/registry-files",
@@ -682,6 +683,10 @@ const convertedWorkflowChecks: readonly HealthCheck[] = [
   createConvertedWorkflowCheck(
     "core/doctor/session-transcripts",
     "Session transcript checks are represented in the health registry.",
+  ),
+  createConvertedWorkflowCheck(
+    "core/doctor/session-snapshots",
+    "Session snapshot checks are represented in the health registry.",
   ),
   createConvertedWorkflowCheck(
     "core/doctor/config-audit-scrub",
