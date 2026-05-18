@@ -458,6 +458,8 @@ export function createOpenClawCodingTools(options?: {
    * Keep this narrowly scoped; it is not a replacement for sender ownership.
    */
   ownerOnlyToolAllowlist?: string[];
+  /** Retain unauthorized owner-only tools in the returned list with guarded execution. */
+  retainUnavailableOwnerOnlyTools?: boolean;
   /** Auth profiles already loaded for this run; used for prompt-time tool availability. */
   authProfileStore?: AuthProfileStore;
   /** Callback invoked when sessions_yield tool is called. */
@@ -1017,6 +1019,7 @@ export function createOpenClawCodingTools(options?: {
     toolsForModelProvider,
     senderIsOwner,
     options?.ownerOnlyToolAllowlist,
+    { retainUnavailableOwnerOnlyTools: options?.retainUnavailableOwnerOnlyTools === true },
   );
   const subagentFiltered = applyToolPolicyPipeline({
     tools: toolsByAuthorization,

@@ -38,6 +38,28 @@ describe("owner-only tool gating", () => {
     expect(toolNames).toContain("nodes");
   });
 
+  it("can retain owner-only tools for stable runtime schemas while blocking execution", async () => {
+    const tools = createOpenClawCodingTools({
+      senderIsOwner: false,
+      retainUnavailableOwnerOnlyTools: true,
+    });
+    const toolNames = tools.map((tool) => tool.name);
+    expect(toolNames).toContain("plugin_login");
+    expect(toolNames).toContain("cron");
+    expect(toolNames).toContain("gateway");
+    expect(toolNames).toContain("nodes");
+
+    for (const toolName of ["plugin_login", "cron", "gateway", "nodes"]) {
+      const tool = tools.find((candidate) => candidate.name === toolName);
+      if (!tool?.execute) {
+        throw new Error(`expected executable ${toolName} tool`);
+      }
+      await expect(
+        (async () => tool.execute("call-owner-only", {}, new AbortController().signal))(),
+      ).rejects.toThrow("Tool restricted to owner senders.");
+    }
+  });
+
   it("keeps canvas available to unauthorized senders by current trust model", () => {
     const tools = createOpenClawCodingTools({ senderIsOwner: false });
     const toolNames = tools.map((tool) => tool.name);

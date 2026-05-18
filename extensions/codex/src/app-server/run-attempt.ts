@@ -877,6 +877,7 @@ export async function runCodexAppServerAttempt(
     runAbortController,
     sessionAgentId,
     pluginConfig,
+    retainUnavailableOwnerOnlyTools: true,
     onYieldDetected: () => {
       yieldDetected = true;
     },
@@ -2987,6 +2988,7 @@ type DynamicToolBuildParams = {
   runAbortController: AbortController;
   sessionAgentId: string;
   pluginConfig: CodexPluginConfig;
+  retainUnavailableOwnerOnlyTools?: boolean;
   onYieldDetected: () => void;
 };
 
@@ -3046,6 +3048,7 @@ async function buildDynamicTools(input: DynamicToolBuildParams) {
     senderUsername: params.senderUsername,
     senderE164: params.senderE164,
     senderIsOwner: params.senderIsOwner,
+    retainUnavailableOwnerOnlyTools: input.retainUnavailableOwnerOnlyTools === true,
     allowGatewaySubagentBinding:
       params.allowGatewaySubagentBinding || isForcedPrivateQaCodexRuntime(),
     ...sessionKeys,
