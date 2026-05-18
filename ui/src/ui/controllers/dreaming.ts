@@ -204,6 +204,7 @@ export type DreamingState = {
   hello: GatewayHelloOk | null;
   configSnapshot: ConfigSnapshot | null;
   applySessionKey: string;
+  selectedAgentId: string | null;
   dreamingStatusLoading: boolean;
   dreamingStatusError: string | null;
   dreamingStatus: DreamingStatus | null;
@@ -724,7 +725,7 @@ export async function loadDreamingStatus(state: DreamingState): Promise<void> {
   try {
     const payload = await state.client.request<DoctorMemoryStatusPayload>(
       "doctor.memory.status",
-      {},
+      state.selectedAgentId ? { agentId: state.selectedAgentId } : {},
     );
     state.dreamingStatus = normalizeDreamingStatus(payload?.dreaming);
   } catch (err) {
@@ -743,7 +744,7 @@ export async function loadDreamDiary(state: DreamingState): Promise<void> {
   try {
     const payload = await state.client.request<DoctorMemoryDreamDiaryPayload>(
       "doctor.memory.dreamDiary",
-      {},
+      state.selectedAgentId ? { agentId: state.selectedAgentId } : {},
     );
     const path = normalizeTrimmedString(payload?.path) ?? DEFAULT_DREAM_DIARY_PATH;
     const found = payload?.found === true;
