@@ -19,10 +19,11 @@ describe("slack native streaming defaults", () => {
     expect(isSlackStreamingEnabled({ mode: "partial", nativeStreaming: true })).toBe(true);
   });
 
-  it("is disabled outside partial mode or when native streaming is off", () => {
+  it("is enabled for native progress mode and disabled for non-native or non-streaming modes", () => {
     expect(isSlackStreamingEnabled({ mode: "partial", nativeStreaming: false })).toBe(false);
     expect(isSlackStreamingEnabled({ mode: "block", nativeStreaming: true })).toBe(false);
-    expect(isSlackStreamingEnabled({ mode: "progress", nativeStreaming: true })).toBe(false);
+    expect(isSlackStreamingEnabled({ mode: "progress", nativeStreaming: true })).toBe(true);
+    expect(isSlackStreamingEnabled({ mode: "progress", nativeStreaming: false })).toBe(false);
     expect(isSlackStreamingEnabled({ mode: "off", nativeStreaming: true })).toBe(false);
   });
 });

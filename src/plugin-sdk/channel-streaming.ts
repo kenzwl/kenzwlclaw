@@ -202,6 +202,8 @@ const EMOJI_PREFIX_RE = /^\p{Extended_Pictographic}/u;
 export type ChannelProgressDraftLineInput =
   | {
       event: "tool";
+      itemId?: string;
+      toolCallId?: string;
       name?: string;
       phase?: string;
       args?: Record<string, unknown>;
@@ -235,6 +237,8 @@ export type ChannelProgressDraftLineInput =
     }
   | {
       event: "command-output";
+      itemId?: string;
+      toolCallId?: string;
       phase?: string;
       title?: string;
       name?: string;
@@ -286,6 +290,7 @@ function buildNamedProgressLine(
   metas: readonly (string | undefined | null)[] | undefined,
   options?: ChannelProgressLineOptions,
   fields?: {
+    id?: string;
     status?: string;
   },
 ): ChannelProgressDraftLine | undefined {
@@ -304,6 +309,7 @@ function buildNamedProgressLine(
     ? text.slice(prefix.length + 2).trim()
     : compactCommandPrefix;
   return {
+    ...(fields?.id ? { id: fields.id } : {}),
     kind,
     text,
     label: display.label,
@@ -411,6 +417,7 @@ export function buildChannelProgressDraftLine(
           input.phase && !input.name ? input.phase : undefined,
         ],
         options,
+        { id: input.itemId ?? input.toolCallId },
       );
     }
     case "item": {
@@ -426,6 +433,7 @@ export function buildChannelProgressDraftLine(
       }
       if (name) {
         return buildNamedProgressLine(input.event, name, [meta], options, {
+          id: input.itemId,
           status: input.status,
         });
       }
@@ -478,7 +486,7 @@ export function buildChannelProgressDraftLine(
         input.name ?? "exec",
         [status, input.title],
         options,
-        { status },
+        { id: input.itemId ?? input.toolCallId, status },
       );
     }
     case "patch": {
@@ -882,6 +890,28 @@ export function normalizeChannelProgressDraftLineIdentity(
   return text?.replace(/\s+/g, " ").trim() ?? "";
 }
 
+function areChannelProgressDraftLinesEqual(
+  left: string | ChannelProgressDraftLine | undefined,
+  right: string | ChannelProgressDraftLine | undefined,
+): boolean {
+  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) {
+    return (
+      normalizeChannelProgressDraftLineIdentity(left) ===
+      normalizeChannelProgressDraftLineIdentity(right)
+    );
+  }
+  return (
+    normalizeChannelProgressDraftLineIdentity(left) ===
+      normalizeChannelProgressDraftLineIdentity(right) &&
+    left.kind === right.kind &&
+    left.label === right.label &&
+    left.icon === right.icon &&
+    left.detail === right.detail &&
+    left.status === right.status &&
+    left.toolName === right.toolName
+  );
+}
+
 export function mergeChannelProgressDraftLine<TLine extends string | ChannelProgressDraftLine>(
   lines: TLine[],
   line: TLine,
@@ -898,16 +928,16 @@ export function mergeChannelProgressDraftLine<TLine extends string | ChannelProg
       (entry) => typeof entry === "object" && entry.id?.trim() === lineId,
     );
     if (existingIndex >= 0) {
-      if (normalizeChannelProgressDraftLineIdentity(lines[existingIndex]) === normalized) {
+      if (areChannelProgressDraftLinesEqual(lines[existingIndex], line)) {
         return lines;
       }
       const next = [...lines];
       next[existingIndex] = line;
       return next.slice(-maxLines);
     }
+    return [...lines, line].slice(-maxLines);
   }
-  const previous = normalizeChannelProgressDraftLineIdentity(lines.at(-1));
-  if (previous === normalized) {
+  if (areChannelProgressDraftLinesEqual(lines.at(-1), line)) {
     return lines;
   }
   return [...lines, line].slice(-maxLines);
