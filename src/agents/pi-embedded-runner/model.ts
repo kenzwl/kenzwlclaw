@@ -658,7 +658,7 @@ function applyConfiguredProviderOverrides(params: {
           discoveredModel.contextTokens,
         maxTokens:
           typeof resolvedContextWindow === "number"
-            ? Math.min(resolvedMaxTokens, resolvedContextWindow)
+            ? Math.min(resolvedMaxTokens, Math.floor(resolvedContextWindow * 0.75))
             : resolvedMaxTokens,
         ...(resolvedParams ? { params: resolvedParams } : {}),
         ...(requestTimeoutMs !== undefined ? { requestTimeoutMs } : {}),
