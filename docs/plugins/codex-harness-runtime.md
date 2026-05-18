@@ -23,6 +23,11 @@ Codex owns the canonical native thread, native model loop, native tool
 continuation, and native compaction unless the active OpenClaw context engine
 declares that it owns compaction.
 
+Prompt routing follows the selected runtime, not just the provider string. A
+native Codex turn receives Codex app-server developer instructions, while an
+explicit PI compatibility route keeps the normal OpenClaw/PI system prompt even
+when it uses Codex-flavored OpenAI auth or transport.
+
 ## Thread bindings and model changes
 
 When an OpenClaw session is attached to an existing Codex thread, the next turn

@@ -4,6 +4,7 @@ import {
   type EmbeddedRunAttemptParams,
 } from "openclaw/plugin-sdk/agent-harness-runtime";
 import { buildCodexUserMcpServersThreadConfigPatch } from "openclaw/plugin-sdk/codex-mcp-projection";
+import { listRegisteredPluginAgentPromptGuidance } from "openclaw/plugin-sdk/plugin-runtime";
 import {
   CODEX_GPT5_HEARTBEAT_PROMPT_OVERLAY,
   renderCodexPromptOverlay,
@@ -796,15 +797,26 @@ function compareJsonFingerprint(left: JsonValue, right: JsonValue): number {
 
 export function buildDeveloperInstructions(params: EmbeddedRunAttemptParams): string {
   const promptOverlay = renderCodexRuntimePromptOverlay(params);
+  const nativeCommandGuidance = listRegisteredPluginAgentPromptGuidance({
+    surface: "codex_app_server",
+  }).join("\n");
   const sections = [
     "Running inside OpenClaw. Use dynamic tools for messaging, cron, sessions, media, gateway, and nodes when available.",
     "Use Codex native `spawn_agent` for Codex subagents. Use OpenClaw `sessions_spawn` only for OpenClaw or ACP delegation; if it is not already loaded, search for `sessions_spawn` in the `openclaw` dynamic tool namespace before calling it.",
-    "Preserve channel/session context. Visible channel replies: use `message`, do not describe would-reply.",
+    buildVisibleReplyInstruction(params),
+    nativeCommandGuidance,
     promptOverlay,
     params.extraSystemPrompt,
     params.skillsSnapshot?.prompt,
   ];
   return sections.filter((section) => typeof section === "string" && section.trim()).join("\n\n");
+}
+
+function buildVisibleReplyInstruction(params: EmbeddedRunAttemptParams): string {
+  if (params.sourceReplyDeliveryMode === "message_tool_only") {
+    return "Preserve channel/session context. Visible channel replies: use `message`, do not describe would-reply.";
+  }
+  return "Preserve channel/session context. Visible channel replies should use the active Codex delivery path; do not describe would-reply.";
 }
 
 function renderCodexRuntimePromptOverlay(params: EmbeddedRunAttemptParams): string | undefined {
