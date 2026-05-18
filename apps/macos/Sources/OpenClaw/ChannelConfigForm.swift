@@ -57,7 +57,7 @@ struct ConfigSchemaForm: View {
                                 defaultValue: schema.explicitDefault))
                         {
                             Text("Select…").tag(-1)
-                            ForEach(literals.indices, id: \ .self) { index in
+                            ForEach(literals.indices, id: \.self) { index in
                                 Text(String(describing: literals[index])).tag(index)
                             }
                         }
@@ -81,7 +81,7 @@ struct ConfigSchemaForm: View {
                     }
                     let properties = schema.properties
                     let sortedKeys = self.visibleObjectKeys(properties: properties, path: path)
-                    ForEach(sortedKeys, id: \ .self) { key in
+                    ForEach(sortedKeys, id: \.self) { key in
                         if let child = properties[key] {
                             self.renderNode(child, path: path + [.key(key)])
                         }
@@ -226,7 +226,6 @@ struct ConfigSchemaForm: View {
         "webhookUrl",
     ]
 
-    @ViewBuilder
     private func renderStringField(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
@@ -237,7 +236,7 @@ struct ConfigSchemaForm: View {
         let placeholder = hint?.placeholder ?? ""
         let sensitive = hint?.sensitive ?? isSensitivePath(path)
         let defaultValue = schema.explicitDefault as? String
-        VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 6) {
             if let label { Text(label).font(.callout.weight(.semibold)) }
             if let help {
                 Text(help)
@@ -247,7 +246,7 @@ struct ConfigSchemaForm: View {
             if let options = schema.enumValues {
                 Picker("", selection: self.enumBinding(path, options: options, defaultValue: schema.explicitDefault)) {
                     Text("Select…").tag(-1)
-                    ForEach(options.indices, id: \ .self) { index in
+                    ForEach(options.indices, id: \.self) { index in
                         Text(String(describing: options[index])).tag(index)
                     }
                 }
@@ -262,7 +261,6 @@ struct ConfigSchemaForm: View {
         }
     }
 
-    @ViewBuilder
     private func renderNumberField(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
@@ -271,7 +269,7 @@ struct ConfigSchemaForm: View {
     {
         let defaultValue = (schema.explicitDefault as? Double)
             ?? (schema.explicitDefault as? Int).map(Double.init)
-        VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 6) {
             if let label { Text(label).font(.callout.weight(.semibold)) }
             if let help {
                 Text(help)
@@ -288,7 +286,6 @@ struct ConfigSchemaForm: View {
         }
     }
 
-    @ViewBuilder
     private func renderArray(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
@@ -298,14 +295,14 @@ struct ConfigSchemaForm: View {
     {
         let items = value as? [Any] ?? []
         let itemSchema = schema.items
-        VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
             if let label { Text(label).font(.callout.weight(.semibold)) }
             if let help {
                 Text(help)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            ForEach(items.indices, id: \ .self) { index in
+            ForEach(items.indices, id: \.self) { index in
                 HStack(alignment: .top, spacing: 8) {
                     if let itemSchema {
                         self.renderNode(itemSchema, path: path + [.index(index)])
@@ -335,55 +332,56 @@ struct ConfigSchemaForm: View {
         }
     }
 
-    @ViewBuilder
     private func renderAdditionalProperties(
         _ schema: ConfigSchemaNode,
         path: ConfigPath,
         value: Any?) -> some View
     {
-        if let additionalSchema = schema.additionalProperties {
-            let dict = value as? [String: Any] ?? [:]
-            let reserved = Set(schema.properties.keys)
-            let extras = dict.keys.filter { !reserved.contains($0) }.sorted()
+        Group {
+            if let additionalSchema = schema.additionalProperties {
+                let dict = value as? [String: Any] ?? [:]
+                let reserved = Set(schema.properties.keys)
+                let extras = dict.keys.filter { !reserved.contains($0) }.sorted()
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Extra entries")
-                    .font(.callout.weight(.semibold))
-                if extras.isEmpty {
-                    Text("No extra entries yet.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(extras, id: \ .self) { key in
-                        let itemPath: ConfigPath = path + [.key(key)]
-                        HStack(alignment: .top, spacing: 8) {
-                            TextField("Key", text: self.mapKeyBinding(path: path, key: key))
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 160)
-                            self.renderNode(additionalSchema, path: itemPath)
-                            Button("Remove") {
-                                var next = dict
-                                next.removeValue(forKey: key)
-                                self.store.updateConfigValue(path: path, value: next)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Extra entries")
+                        .font(.callout.weight(.semibold))
+                    if extras.isEmpty {
+                        Text("No extra entries yet.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(extras, id: \.self) { key in
+                            let itemPath: ConfigPath = path + [.key(key)]
+                            HStack(alignment: .top, spacing: 8) {
+                                TextField("Key", text: self.mapKeyBinding(path: path, key: key))
+                                    .textFieldStyle(.roundedBorder)
+                                    .frame(width: 160)
+                                self.renderNode(additionalSchema, path: itemPath)
+                                Button("Remove") {
+                                    var next = dict
+                                    next.removeValue(forKey: key)
+                                    self.store.updateConfigValue(path: path, value: next)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
                         }
                     }
-                }
-                Button("Add") {
-                    var next = dict
-                    var index = 1
-                    var key = "new-\(index)"
-                    while next[key] != nil {
-                        index += 1
-                        key = "new-\(index)"
+                    Button("Add") {
+                        var next = dict
+                        var index = 1
+                        var key = "new-\(index)"
+                        while next[key] != nil {
+                            index += 1
+                            key = "new-\(index)"
+                        }
+                        next[key] = additionalSchema.defaultValue
+                        self.store.updateConfigValue(path: path, value: next)
                     }
-                    next[key] = additionalSchema.defaultValue
-                    self.store.updateConfigValue(path: path, value: next)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
             }
         }
     }
