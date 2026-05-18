@@ -78,7 +78,6 @@
           "__slackHandlers",
           "__testOnlyOpenAiHttp",
           "__truncated",
-          "__truncated",
           "__unhandledDestroyError",
           "_accountRegistry",
           "_adapter",
