@@ -33,6 +33,12 @@ const hookRunnerMocks = vi.hoisted(() => ({
     return {
       status: "ok" as const,
       threadBindingReady: true,
+      deliveryOrigin: {
+        channel: "discord",
+        to: "channel:123",
+        accountId: "work",
+        threadId: "thread-1",
+      },
     };
   }),
   runSubagentSpawned: vi.fn(async () => {}),
