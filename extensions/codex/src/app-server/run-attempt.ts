@@ -2006,6 +2006,14 @@ export async function runCodexAppServerAttempt(
         tool: call.tool,
         toolCallId: call.callId,
       });
+      emitTrustedDiagnosticEvent({
+        type: "tool.execution.started",
+        runId: params.runId,
+        sessionId: params.sessionId,
+        sessionKey: params.sessionKey,
+        toolName: call.tool,
+        toolCallId: call.callId,
+      });
       const toolProgressDetailMode = resolveCodexToolProgressDetailMode(params.toolProgressDetail);
       const toolMeta = inferCodexDynamicToolMeta(call, toolProgressDetailMode);
       const toolArgs = sanitizeCodexToolArguments(call.arguments);
@@ -2026,49 +2034,97 @@ export async function runCodexAppServerAttempt(
         call,
         config: params.config,
       });
-      const response = await handleDynamicToolCallWithTimeout({
-        call,
-        toolBridge,
-        signal: runAbortController.signal,
-        timeoutMs: dynamicToolTimeoutMs,
-        onTimeout: () => {
-          trajectoryRecorder?.recordEvent("tool.timeout", {
-            threadId: call.threadId,
-            turnId: call.turnId,
-            toolCallId: call.callId,
-            name: call.tool,
-            timeoutMs: dynamicToolTimeoutMs,
-          });
-        },
-      });
-      trajectoryRecorder?.recordEvent("tool.result", {
-        threadId: call.threadId,
-        turnId: call.turnId,
-        toolCallId: call.callId,
-        name: call.tool,
-        success: response.success,
-        contentItems: response.contentItems,
-      });
-      projector?.recordDynamicToolResult({
-        callId: call.callId,
-        tool: call.tool,
-        success: response.success,
-        contentItems: response.contentItems,
-      });
-      if (shouldEmitDynamicToolProgress) {
-        emitCodexAppServerEvent(params, {
-          stream: "tool",
-          data: {
-            phase: "result",
-            name: call.tool,
-            toolCallId: call.callId,
-            ...(toolMeta ? { meta: toolMeta } : {}),
-            isError: !response.success,
-            result: sanitizeCodexToolResponse(response),
+      const toolStartedAt = Date.now();
+      let diagnosticToolEnded = false;
+      try {
+        const response = await handleDynamicToolCallWithTimeout({
+          call,
+          toolBridge,
+          signal: runAbortController.signal,
+          timeoutMs: dynamicToolTimeoutMs,
+          onTimeout: () => {
+            trajectoryRecorder?.recordEvent("tool.timeout", {
+              threadId: call.threadId,
+              turnId: call.turnId,
+              toolCallId: call.callId,
+              name: call.tool,
+              timeoutMs: dynamicToolTimeoutMs,
+            });
           },
         });
+        trajectoryRecorder?.recordEvent("tool.result", {
+          threadId: call.threadId,
+          turnId: call.turnId,
+          toolCallId: call.callId,
+          name: call.tool,
+          success: response.success,
+          contentItems: response.contentItems,
+        });
+        projector?.recordDynamicToolResult({
+          callId: call.callId,
+          tool: call.tool,
+          success: response.success,
+          contentItems: response.contentItems,
+        });
+        if (shouldEmitDynamicToolProgress) {
+          emitCodexAppServerEvent(params, {
+            stream: "tool",
+            data: {
+              phase: "result",
+              name: call.tool,
+              toolCallId: call.callId,
+              ...(toolMeta ? { meta: toolMeta } : {}),
+              isError: !response.success,
+              result: sanitizeCodexToolResponse(response),
+            },
+          });
+        }
+        diagnosticToolEnded = true;
+        if (response.success) {
+          emitTrustedDiagnosticEvent({
+            type: "tool.execution.completed",
+            runId: params.runId,
+            sessionId: params.sessionId,
+            sessionKey: params.sessionKey,
+            toolName: call.tool,
+            toolCallId: call.callId,
+            durationMs: Math.max(0, Date.now() - toolStartedAt),
+          });
+        } else {
+          emitTrustedDiagnosticEvent({
+            type: "tool.execution.error",
+            runId: params.runId,
+            sessionId: params.sessionId,
+            sessionKey: params.sessionKey,
+            toolName: call.tool,
+            toolCallId: call.callId,
+            durationMs: Math.max(0, Date.now() - toolStartedAt),
+            errorCategory: "codex_dynamic_tool_error",
+          });
+        }
+        armTurnAssistantCompletionIdleWatch({
+          lastActivityReason: "request:item/tool/call:response",
+          lastToolName: call.tool,
+          lastToolCallId: call.callId,
+        });
+        return response as JsonValue;
+      } catch (error) {
+        if (!diagnosticToolEnded) {
+          emitTrustedDiagnosticEvent({
+            type: "tool.execution.error",
+            runId: params.runId,
+            sessionId: params.sessionId,
+            sessionKey: params.sessionKey,
+            toolName: call.tool,
+            toolCallId: call.callId,
+            durationMs: Math.max(0, Date.now() - toolStartedAt),
+            errorCategory: "codex_dynamic_tool_error",
+          });
+        }
+        throw error;
+      } finally {
+        activeOpenClawDynamicToolCallIds.delete(call.callId);
       }
-      return response as JsonValue;
     } finally {
       if (requestCountsAsTurnActivity) {
         activeAppServerTurnRequests = Math.max(0, activeAppServerTurnRequests - 1);
