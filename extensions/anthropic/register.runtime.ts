@@ -28,10 +28,12 @@ import { fetchClaudeUsage } from "openclaw/plugin-sdk/provider-usage";
 import { normalizeLowercaseStringOrEmpty } from "openclaw/plugin-sdk/string-coerce-runtime";
 import * as claudeCliAuth from "./cli-auth-seam.js";
 import { buildAnthropicCliBackend } from "./cli-backend.js";
+import { buildAnthropicInteractiveCliBackend } from "./cli-backend-interactive.js";
 import { buildClaudeCliCatalogEntries } from "./cli-catalog.js";
 import { buildAnthropicCliMigrationResult } from "./cli-migration.js";
 import {
   CLAUDE_CLI_BACKEND_ID,
+  CLAUDE_CLI_INTERACTIVE_BACKEND_ID,
   CLAUDE_CLI_DEFAULT_ALLOWLIST_REFS,
   CLAUDE_CLI_DEFAULT_MODEL_REF,
 } from "./cli-shared.js";
@@ -484,7 +486,7 @@ export function buildAnthropicProvider(): ProviderPlugin {
     id: providerId,
     label: "Anthropic",
     docsPath: "/providers/models",
-    hookAliases: [CLAUDE_CLI_BACKEND_ID],
+    hookAliases: [CLAUDE_CLI_BACKEND_ID, CLAUDE_CLI_INTERACTIVE_BACKEND_ID],
     envVars: ["ANTHROPIC_OAUTH_TOKEN", "ANTHROPIC_API_KEY"],
     oauthProfileIdRepairs: [
       {
@@ -576,11 +578,12 @@ export function buildAnthropicProvider(): ProviderPlugin {
       );
     },
     normalizeResolvedModel: (ctx) => applyAnthropicOpus47ContextWindow(ctx),
-    resolveSyntheticAuth: ({ provider }) =>
-      normalizeLowercaseStringOrEmpty(provider) === CLAUDE_CLI_BACKEND_ID
+    resolveSyntheticAuth: ({ provider }) => {
+      const p = normalizeLowercaseStringOrEmpty(provider);
+      return p === CLAUDE_CLI_BACKEND_ID || p === CLAUDE_CLI_INTERACTIVE_BACKEND_ID
         ? resolveClaudeCliSyntheticAuth()
-        : undefined,
-    // Publish Claude CLI rows through the provider catalog hook.
+        : undefined;
+    },
     augmentModelCatalog: () => buildClaudeCliCatalogEntries(),
     buildReplayPolicy: buildAnthropicReplayPolicy,
     isModernModelRef: ({ modelId }) => matchesAnthropicModernModel(modelId),
@@ -602,6 +605,7 @@ export function buildAnthropicProvider(): ProviderPlugin {
 
 export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
   api.registerCliBackend(buildAnthropicCliBackend());
+  api.registerCliBackend(buildAnthropicInteractiveCliBackend());
   api.registerProvider(buildAnthropicProvider());
   api.registerMediaUnderstandingProvider(anthropicMediaUnderstandingProvider);
 }

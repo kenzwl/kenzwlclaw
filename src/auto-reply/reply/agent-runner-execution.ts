@@ -96,7 +96,8 @@ const GPT_CHAT_BREVITY_SOFT_MAX_CHARS = 900;
 const GPT_CHAT_BREVITY_SOFT_MAX_SENTENCES = 6;
 
 function shouldBridgeCliAssistantTextToReasoning(provider: string): boolean {
-  return normalizeLowercaseStringOrEmpty(provider) === "claude-cli";
+  const p = normalizeLowercaseStringOrEmpty(provider);
+  return p === "claude-cli" || p === "claude-cli-interactive";
 }
 
 function readApprovalScopeValue(value: unknown): "turn" | "session" | undefined {
@@ -1554,11 +1555,42 @@ export async function runAgentTurnWithFallback(params: {
                 }
                 await params.opts.onPartialReply({ text: textForTyping });
               });
+              // For cli-interactive, thinking events take over the reasoning lane; the
+              // assistant-text bridge acts as a fallback only when no thinking arrives.
+              let cliThinkingArrived = false;
               const reasoningBridge = shouldBridgeCliAssistantTextToReasoning(cliExecutionProvider)
                 ? createAssistantTextBridge(async (text) => {
+                    if (cliThinkingArrived) return;
                     await params.opts?.onReasoningStream?.({ text });
                   })
                 : noopBridge;
+              // Bridge "thinking" stream events (from the cli-interactive MITM proxy) to
+              // onReasoningStream so captured thinking_delta content reaches the reasoning lane.
+              const cliThinkingBridge = (() => {
+                let delivery = Promise.resolve<void>(undefined);
+                const rawUnsubscribe = onAgentEvent((evt) => {
+                  if (evt.runId !== runId || evt.stream !== "thinking") {
+                    return;
+                  }
+                  if (params.followupRun.run.silentExpected) {
+                    return;
+                  }
+                  const text = typeof evt.data?.text === "string" ? evt.data.text : undefined;
+                  if (!text) {
+                    return;
+                  }
+                  cliThinkingArrived = true;
+                  delivery = delivery
+                    .then(() => params.opts?.onReasoningStream?.({ text }) ?? Promise.resolve())
+                    .catch(() => {});
+                });
+                return {
+                  unsubscribe: rawUnsubscribe,
+                  async drain(): Promise<void> {
+                    await delivery;
+                  },
+                };
+              })();
               try {
                 const result = await runCliAgent({
                   sessionId: params.followupRun.run.sessionId,
@@ -1608,8 +1640,10 @@ export async function runAgentTurnWithFallback(params: {
 
                 assistantBridge.unsubscribe();
                 reasoningBridge.unsubscribe();
+                cliThinkingBridge.unsubscribe();
                 await assistantBridge.drain();
                 await reasoningBridge.drain();
+                await cliThinkingBridge.drain();
 
                 // CLI backends don't emit streaming assistant events, so we need to
                 // emit one with the final text so server-chat can populate its buffer
@@ -1638,8 +1672,10 @@ export async function runAgentTurnWithFallback(params: {
               } catch (err) {
                 assistantBridge.unsubscribe();
                 reasoningBridge.unsubscribe();
+                cliThinkingBridge.unsubscribe();
                 await assistantBridge.drain();
                 await reasoningBridge.drain();
+                await cliThinkingBridge.drain();
                 if (rollbackFallbackCandidateSelection) {
                   try {
                     await rollbackFallbackCandidateSelection();
@@ -1665,6 +1701,8 @@ export async function runAgentTurnWithFallback(params: {
               } finally {
                 assistantBridge.unsubscribe();
                 reasoningBridge.unsubscribe();
+                cliThinkingBridge.unsubscribe();
+                await cliThinkingBridge.drain();
                 // Defensive backstop: never let a CLI run complete without a terminal
                 // lifecycle event, otherwise downstream consumers can hang.
                 if (!lifecycleTerminalEmitted) {
