@@ -1,4 +1,4 @@
-import type { Message, ReactionTypeEmoji } from "grammy/types";
+import type { Message } from "grammy/types";
 import { parseExecApprovalCommandText } from "openclaw/plugin-sdk/approval-reply-runtime";
 import { resolveChannelConfigWrites } from "openclaw/plugin-sdk/channel-config-helpers";
 import {
@@ -29,6 +29,7 @@ import {
   resolvePluginConversationBindingApproval,
 } from "openclaw/plugin-sdk/conversation-runtime";
 import { isApprovalNotFoundError } from "openclaw/plugin-sdk/error-runtime";
+import { requestHeartbeat } from "openclaw/plugin-sdk/heartbeat-runtime";
 import { applyModelOverrideToSessionEntry } from "openclaw/plugin-sdk/model-session-runtime";
 import { formatModelsAvailableHeader } from "openclaw/plugin-sdk/models-provider-runtime";
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
@@ -1436,15 +1437,22 @@ export const registerTelegramHandlers = ({
         }
       }
 
-      // Detect added reactions.
-      const oldEmojis = new Set(
-        reaction.old_reaction
-          .filter((r): r is ReactionTypeEmoji => r.type === "emoji")
-          .map((r) => r.emoji),
+      type ReactionEntry = { key: string; label: string };
+      const toReactionEntry = (item: (typeof reaction.new_reaction)[number]) =>
+        item.type === "emoji"
+          ? { key: `emoji:${item.emoji}`, label: item.emoji }
+          : item.type === "custom_emoji"
+            ? {
+                key: `custom_emoji:${item.custom_emoji_id}`,
+                label: `custom_emoji:${item.custom_emoji_id}`,
+              }
+            : undefined;
+      const oldReactionKeys = new Set(
+        reaction.old_reaction.map(toReactionEntry).map((r) => r?.key),
       );
       const addedReactions = reaction.new_reaction
-        .filter((r): r is ReactionTypeEmoji => r.type === "emoji")
-        .filter((r) => !oldEmojis.has(r.emoji));
+        .map(toReactionEntry)
+        .filter((r): r is ReactionEntry => r !== undefined && !oldReactionKeys.has(r.key));
 
       if (addedReactions.length === 0) {
         return;
@@ -1484,15 +1492,29 @@ export const registerTelegramHandlers = ({
       });
       const sessionKey = route.sessionKey;
 
-      // Enqueue system event for each added reaction.
-      for (const r of addedReactions) {
-        const emoji = r.emoji;
-        const text = `Telegram reaction added: ${emoji} by ${senderLabel} on msg ${messageId}`;
-        telegramDeps.enqueueSystemEvent(text, {
+      let enqueuedCount = 0;
+      for (const addedReaction of addedReactions) {
+        const text = `Telegram reaction added: ${addedReaction.label} by ${senderLabel} on msg ${messageId} (reaction_key=${addedReaction.key})`;
+        const enqueued = telegramDeps.enqueueSystemEvent(text, {
           sessionKey,
-          contextKey: `telegram:reaction:add:${chatId}:${messageId}:${user?.id ?? "anon"}:${emoji}`,
+          contextKey: `telegram:reaction:add:${chatId}:${messageId}:${user?.id ?? "anon"}:${addedReaction.key}`,
+          forceSenderIsOwnerFalse: true,
+          trusted: false,
         });
+        if (!enqueued) {
+          logVerbose(`telegram: skipped duplicate reaction event: ${text}`);
+          continue;
+        }
+        enqueuedCount += 1;
         logVerbose(`telegram: reaction event enqueued: ${text}`);
+      }
+      if (enqueuedCount > 0) {
+        requestHeartbeat({
+          source: "notifications-event",
+          intent: "immediate",
+          reason: "telegram-reaction",
+          sessionKey,
+        });
       }
     } catch (err) {
       runtime.error?.(danger(`telegram reaction handler failed: ${String(err)}`));
