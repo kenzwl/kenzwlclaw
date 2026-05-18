@@ -95,9 +95,9 @@ export function shouldSuppressLocalDiscordExecApprovalPrompt(params: {
   const config = resolveDiscordAccount(params).config.execApprovals;
   return (
     params.hint?.kind === "approval-pending" &&
-    params.hint.nativeRouteActive === true &&
     isDiscordExecApprovalClientEnabled(params) &&
     metadata !== null &&
+    metadata.suppressLocalPrompt === true &&
     matchesApprovalRequestFilters({
       request: {
         agentId: metadata.agentId,
