@@ -1,5 +1,11 @@
 ﻿# Changelog
 
+## 2026.5.18
+
+### Fixes
+
+- **max_tokens**: Reserve 25% of context window for input tokens, preventing API "max_tokens is too large" errors on large-context models (e.g., StepFun step-router-v1 with 262144 context). Previously, OpenClaw sent the full context window as max_tokens without subtracting already-used input tokens, causing API rejections. (#83086)
+
 Docs: https://docs.openclaw.ai
 
 ## Unreleased
