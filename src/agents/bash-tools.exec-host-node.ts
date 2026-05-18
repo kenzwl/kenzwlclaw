@@ -123,6 +123,7 @@ export async function executeNodeHostCommand(
         execHostShared.createExecApprovalDecisionState({
           decision: preResolvedDecision,
           askFallback,
+          denylistFallbackPrechecked: askFallback === "denylist",
         });
       const strictInlineEvalDecision = execHostShared.enforceStrictInlineEvalApprovalBoundary({
         baseDecision,
@@ -176,12 +177,17 @@ export async function executeNodeHostCommand(
         } = execHostShared.createExecApprovalDecisionState({
           decision,
           askFallback,
+          denylistFallbackPrechecked: askFallback === "denylist",
         });
         let approvedByAsk = initialApprovedByAsk;
         let approvalDecision: "allow-once" | "allow-always" | null = null;
         let deniedReason = initialDeniedReason;
 
-        if (baseDecision.timedOut && askFallback === "full" && approvedByAsk) {
+        if (
+          baseDecision.timedOut &&
+          (askFallback === "full" || askFallback === "denylist") &&
+          approvedByAsk
+        ) {
           approvalDecision = "allow-once";
         } else if (decision === "allow-once") {
           approvedByAsk = true;
