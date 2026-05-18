@@ -266,14 +266,18 @@ Input:
 
 ```typescript
 type CodeModeExecInput = {
-  code: string;
+  code?: string;
+  command?: string;
   language?: "javascript" | "typescript";
 };
 ```
 
 Input rules:
 
-- `code` is required and must be non-empty.
+- One of `code` or `command` must be non-empty.
+- `code` is the documented model-facing field.
+- `command` is accepted as an exec-compatible alias for hook policies and
+  trusted rewrites; when both are present, the values must match.
 - `language` defaults to `"javascript"`.
 - If `language` is `"typescript"`, OpenClaw transpiles before evaluation.
 - `exec` rejects `import`, `require`, dynamic import, and module-loader patterns

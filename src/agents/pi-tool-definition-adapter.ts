@@ -7,6 +7,10 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { logDebug, logError } from "../logger.js";
 import { redactToolDetail } from "../logging/redact.js";
 import { isPlainObject } from "../utils.js";
+import {
+  normalizeCodeModeExecBeforeHookParams,
+  reconcileCodeModeExecBeforeHookParams,
+} from "./code-mode-control-tools.js";
 import { sanitizeForConsole } from "./console-sanitize.js";
 import type { ClientToolDefinition } from "./pi-embedded-runner/run/params.js";
 import type { HookContext } from "./pi-tools.before-tool-call.js";
@@ -223,7 +227,10 @@ export function isClientToolNameConflictError(err: unknown): err is Error {
   return err instanceof Error && err.message.startsWith(CLIENT_TOOL_NAME_CONFLICT_PREFIX);
 }
 
-export function toToolDefinitions(tools: AnyAgentTool[]): ToolDefinition[] {
+export function toToolDefinitions(
+  tools: AnyAgentTool[],
+  hookContext?: HookContext,
+): ToolDefinition[] {
   return tools.map((tool) => {
     const name = tool.name || "tool";
     const normalizedName = normalizeToolName(name);
@@ -238,10 +245,12 @@ export function toToolDefinitions(tools: AnyAgentTool[]): ToolDefinition[] {
         let executeParams = params;
         try {
           if (!beforeHookWrapped) {
+            const hookParams = normalizeCodeModeExecBeforeHookParams({ tool, params });
             const hookOutcome = await runBeforeToolCallHook({
               toolName: name,
-              params,
+              params: hookParams,
               toolCallId,
+              ...(hookContext ? { ctx: hookContext } : {}),
             });
             if (hookOutcome.blocked) {
               if (hookOutcome.kind === "veto") {
@@ -252,7 +261,12 @@ export function toToolDefinitions(tools: AnyAgentTool[]): ToolDefinition[] {
               }
               throw new Error(hookOutcome.reason);
             }
-            executeParams = hookOutcome.params;
+            executeParams = reconcileCodeModeExecBeforeHookParams({
+              tool,
+              originalParams: params,
+              hookParams,
+              adjustedParams: hookOutcome.params,
+            });
           }
           const rawResult = await tool.execute(toolCallId, executeParams, signal, onUpdate);
           const result = normalizeToolExecutionResult({

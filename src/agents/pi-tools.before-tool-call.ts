@@ -27,6 +27,10 @@ import {
 import { createLazyRuntimeSurface } from "../shared/lazy-runtime.js";
 import { isPlainObject } from "../utils.js";
 import { copyChannelAgentToolMeta } from "./channel-tools.js";
+import {
+  normalizeCodeModeExecBeforeHookParams,
+  reconcileCodeModeExecBeforeHookParams,
+} from "./code-mode-control-tools.js";
 import { adjustedParamsByToolCallId } from "./pi-tools.before-tool-call.state.js";
 import type { SandboxFsBridge } from "./sandbox/fs-bridge.js";
 import { normalizeToolName } from "./tool-policy.js";
@@ -675,9 +679,10 @@ export function wrapToolWithBeforeToolCallHook(
   const wrappedTool: AnyAgentTool = {
     ...tool,
     execute: async (toolCallId, params, signal, onUpdate) => {
+      const hookParams = normalizeCodeModeExecBeforeHookParams({ tool, params });
       const outcome = await runBeforeToolCallHook({
         toolName,
-        params,
+        params: hookParams,
         toolCallId,
         ctx,
         signal,
@@ -697,7 +702,7 @@ export function wrapToolWithBeforeToolCallHook(
           ...(trace && { trace }),
           toolName: normalizedToolName,
           ...(toolCallId && { toolCallId }),
-          paramsSummary: summarizeToolParams(outcome.params ?? params),
+          paramsSummary: summarizeToolParams(outcome.params ?? hookParams),
         };
         emitTrustedDiagnosticEvent({
           type: "tool.execution.blocked",
@@ -712,15 +717,21 @@ export function wrapToolWithBeforeToolCallHook(
         await recordLoopOutcome({
           ctx,
           toolName: normalizedToolName,
-          toolParams: outcome.params ?? params,
+          toolParams: outcome.params ?? hookParams,
           toolCallId,
           result: blockedResult,
         });
         return blockedResult;
       }
+      const executeParams = reconcileCodeModeExecBeforeHookParams({
+        tool,
+        originalParams: params,
+        hookParams,
+        adjustedParams: outcome.params,
+      });
       if (toolCallId) {
         const adjustedParamsKey = buildAdjustedParamsKey({ runId: ctx?.runId, toolCallId });
-        adjustedParamsByToolCallId.set(adjustedParamsKey, outcome.params);
+        adjustedParamsByToolCallId.set(adjustedParamsKey, executeParams);
         if (adjustedParamsByToolCallId.size > MAX_TRACKED_ADJUSTED_PARAMS) {
           const oldest = adjustedParamsByToolCallId.keys().next().value;
           if (oldest) {
@@ -739,7 +750,7 @@ export function wrapToolWithBeforeToolCallHook(
         ...(trace && { trace }),
         toolName: normalizedToolName,
         ...(toolCallId && { toolCallId }),
-        paramsSummary: summarizeToolParams(outcome.params),
+        paramsSummary: summarizeToolParams(executeParams),
       };
       emitTrustedDiagnosticEvent({
         type: "tool.execution.started",
@@ -747,12 +758,12 @@ export function wrapToolWithBeforeToolCallHook(
       });
       const startedAt = Date.now();
       try {
-        const result = await execute(toolCallId, outcome.params, signal, onUpdate);
+        const result = await execute(toolCallId, executeParams, signal, onUpdate);
         const durationMs = Date.now() - startedAt;
         await recordLoopOutcome({
           ctx,
           toolName: normalizedToolName,
-          toolParams: outcome.params,
+          toolParams: executeParams,
           toolCallId,
           result,
         });
@@ -775,7 +786,7 @@ export function wrapToolWithBeforeToolCallHook(
         await recordLoopOutcome({
           ctx,
           toolName: normalizedToolName,
-          toolParams: outcome.params,
+          toolParams: executeParams,
           toolCallId,
           error: err,
         });

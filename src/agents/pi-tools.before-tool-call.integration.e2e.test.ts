@@ -13,6 +13,8 @@ import { patchPluginSessionExtension } from "../plugins/host-hook-state.js";
 import { createEmptyPluginRegistry } from "../plugins/registry.js";
 import { setActivePluginRegistry } from "../plugins/runtime.js";
 import type { PluginHookRegistration } from "../plugins/types.js";
+import { CODE_MODE_EXEC_TOOL_NAME, createCodeModeTools } from "./code-mode.js";
+import { splitSdkTools } from "./pi-embedded-runner.js";
 import { toClientToolDefinitions, toToolDefinitions } from "./pi-tool-definition-adapter.js";
 import { wrapToolWithAbortSignal } from "./pi-tools.abort.js";
 import {
@@ -287,6 +289,201 @@ describe("before_tool_call hook deduplication (#15502)", () => {
     );
 
     expect(beforeToolCallHook).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes agent context to outer code-mode exec hooks through Pi custom tools", async () => {
+    beforeToolCallHook = installBeforeToolCallHook({
+      runBeforeToolCallImpl: async () => ({
+        block: true,
+        blockReason: "blocked before code-mode execution",
+      }),
+    });
+    const abortController = new AbortController();
+    const codeModeTools = createCodeModeTools({
+      agentId: "main",
+      sessionKey: "agent:main:main",
+      sessionId: "session-main",
+      runId: "run-main",
+      abortSignal: abortController.signal,
+      executeTool: async () => {
+        throw new Error("catalog tool execution should not be reached");
+      },
+    });
+    const execTool = codeModeTools.find((tool) => tool.name === CODE_MODE_EXEC_TOOL_NAME);
+    if (!execTool) {
+      throw new Error("missing code-mode exec tool");
+    }
+    const { customTools } = splitSdkTools({
+      tools: [execTool],
+      sandboxEnabled: false,
+      hookContext: {
+        agentId: "main",
+        sessionKey: "agent:main:main",
+        sessionId: "session-main",
+        runId: "run-main",
+      },
+    });
+    const [def] = customTools;
+    if (!def) {
+      throw new Error("missing custom tool definition");
+    }
+    const extensionContext = {} as Parameters<typeof def.execute>[4];
+
+    const result = await def.execute(
+      "call-code-mode-exec",
+      { code: "return 1;" },
+      undefined,
+      undefined,
+      extensionContext,
+    );
+
+    expect(result.details).toMatchObject({
+      status: "blocked",
+      reason: "blocked before code-mode execution",
+    });
+    expect(beforeToolCallHook).toHaveBeenCalledWith(
+      {
+        toolName: "exec",
+        params: { code: "return 1;", command: "return 1;" },
+        runId: "run-main",
+        toolCallId: "call-code-mode-exec",
+      },
+      {
+        toolName: "exec",
+        agentId: "main",
+        sessionKey: "agent:main:main",
+        sessionId: "session-main",
+        runId: "run-main",
+        toolCallId: "call-code-mode-exec",
+      },
+    );
+
+    beforeToolCallHook.mockClear();
+    const commandOnlyResult = await def.execute(
+      "call-code-mode-exec-command",
+      { command: "return 2;" },
+      undefined,
+      undefined,
+      extensionContext,
+    );
+
+    expect(commandOnlyResult.details).toMatchObject({
+      status: "blocked",
+      reason: "blocked before code-mode execution",
+    });
+    expect(beforeToolCallHook).toHaveBeenCalledWith(
+      {
+        toolName: "exec",
+        params: { code: "return 2;", command: "return 2;" },
+        runId: "run-main",
+        toolCallId: "call-code-mode-exec-command",
+      },
+      {
+        toolName: "exec",
+        agentId: "main",
+        sessionKey: "agent:main:main",
+        sessionId: "session-main",
+        runId: "run-main",
+        toolCallId: "call-code-mode-exec-command",
+      },
+    );
+
+    beforeToolCallHook.mockClear();
+    const malformedAliasResult = await def.execute(
+      "call-code-mode-exec-null-command",
+      { code: "return 4;", command: null },
+      undefined,
+      undefined,
+      extensionContext,
+    );
+
+    expect(malformedAliasResult.details).toMatchObject({
+      status: "blocked",
+      reason: "blocked before code-mode execution",
+    });
+    expect(beforeToolCallHook).toHaveBeenCalledWith(
+      {
+        toolName: "exec",
+        params: { code: "return 4;", command: "return 4;" },
+        runId: "run-main",
+        toolCallId: "call-code-mode-exec-null-command",
+      },
+      {
+        toolName: "exec",
+        agentId: "main",
+        sessionKey: "agent:main:main",
+        sessionId: "session-main",
+        runId: "run-main",
+        toolCallId: "call-code-mode-exec-null-command",
+      },
+    );
+  });
+
+  it("normalizes outer code-mode exec hook params when a wrapper owns the hook", async () => {
+    beforeToolCallHook = installBeforeToolCallHook({
+      runBeforeToolCallImpl: async () => ({
+        block: true,
+        blockReason: "blocked before code-mode execution",
+      }),
+    });
+    const codeModeTools = createCodeModeTools({
+      agentId: "main",
+      sessionKey: "agent:main:main",
+      sessionId: "session-main",
+      runId: "run-main",
+      abortSignal: new AbortController().signal,
+      executeTool: async () => {
+        throw new Error("catalog tool execution should not be reached");
+      },
+    });
+    const execTool = codeModeTools.find((tool) => tool.name === CODE_MODE_EXEC_TOOL_NAME);
+    if (!execTool) {
+      throw new Error("missing code-mode exec tool");
+    }
+    const wrapped = wrapToolWithAbortSignal(
+      wrapToolWithBeforeToolCallHook(execTool, {
+        agentId: "main",
+        sessionKey: "agent:main:main",
+        sessionId: "session-main",
+        runId: "run-main",
+      }),
+      new AbortController().signal,
+    );
+    const [def] = toToolDefinitions([wrapped]);
+    if (!def) {
+      throw new Error("missing custom tool definition");
+    }
+    const extensionContext = {} as Parameters<typeof def.execute>[4];
+
+    const result = await def.execute(
+      "call-wrapped-code-mode-exec",
+      { command: "return 3;" },
+      undefined,
+      undefined,
+      extensionContext,
+    );
+
+    expect(result.details).toMatchObject({
+      status: "blocked",
+      reason: "blocked before code-mode execution",
+    });
+    expect(beforeToolCallHook).toHaveBeenCalledTimes(1);
+    expect(beforeToolCallHook).toHaveBeenCalledWith(
+      {
+        toolName: "exec",
+        params: { command: "return 3;", code: "return 3;" },
+        runId: "run-main",
+        toolCallId: "call-wrapped-code-mode-exec",
+      },
+      {
+        toolName: "exec",
+        agentId: "main",
+        sessionKey: "agent:main:main",
+        sessionId: "session-main",
+        runId: "run-main",
+        toolCallId: "call-wrapped-code-mode-exec",
+      },
+    );
   });
 
   it("fires hook exactly once when tool goes through wrap + abort + toToolDefinitions", async () => {
