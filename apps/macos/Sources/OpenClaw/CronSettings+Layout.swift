@@ -21,6 +21,10 @@ extension CronSettings {
             self.store.stop()
             self.channelsStore.stop()
         }
+        .onChange(of: self.store.selectedJobId) { _, newValue in
+            guard let newValue else { return }
+            Task { await self.store.refreshRuns(jobId: newValue) }
+        }
         .sheet(isPresented: self.$showEditor) {
             CronJobEditor(
                 job: self.editingJob,
